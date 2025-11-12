@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SAP FAQ Chat Assistant</title>
+  <style>
+    :root{
+      --bg:#f6f7fb;
+      --card:#ffffff;
+      --accent:#6b46c1; /* purple */
+      --muted:#6b7280;
+      --bubble:#eef2ff;
+      --me:#d6bcfa;
+      font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#ffffff);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+
+    .container{width:100%;max-width:920px;background:var(--card);border-radius:12px;box-shadow:0 10px 30px rgba(80,63,205,0.08);overflow:hidden;display:grid;grid-template-columns:360px 1fr}
+
+    /* Sidebar / FAQ list */
+    .sidebar{background:linear-gradient(180deg,#f8f5ff,#fbfaff);padding:22px}
+    .brand{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+    .logo{width:46px;height:46px;background:linear-gradient(135deg,var(--accent),#9f7aea);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:18px}
+    h1{font-size:16px;margin:0}
+    p.lead{margin:4px 0 16px;color:var(--muted);font-size:13px}
+
+    .faq-list{display:flex;flex-direction:column;gap:8px}
+    .faq-item{background:#fff;border-radius:10px;padding:10px;cursor:pointer;border:1px solid #f1eefb}
+    .faq-item small{display:block;color:var(--muted);font-size:12px}
+
+    /* Main chat area */
+    .chat-area{display:flex;flex-direction:column;height:600px}
+    .chat-header{padding:20px;border-bottom:1px solid #f3f2fb;display:flex;align-items:center;justify-content:space-between}
+    .chat-header h2{margin:0;font-size:16px}
+    .chat-header .status{color:var(--muted);font-size:13px}
+
+    .messages{padding:20px;flex:1;overflow:auto;background:linear-gradient(180deg, #fff, #fbfbff)}
+    .msg{max-width:72%;margin-bottom:12px;padding:12px;border-radius:12px;box-shadow:0 1px 0 rgba(10,10,10,0.03);}
+    .msg.bot{background:var(--bubble);align-self:flex-start;border-bottom-left-radius:4px}
+    .msg.user{background:var(--me);align-self:flex-end;border-bottom-right-radius:4px}
+
+    .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .chip{background:#fff;padding:8px 10px;border-radius:999px;border:1px solid #eee;font-size:13px;cursor:pointer}
+
+    .composer{padding:14px;border-top:1px solid #f3f2fb;display:flex;gap:10px;align-items:center}
+    input[type="text"]{flex:1;padding:12px 14px;border-radius:10px;border:1px solid #e8e6f6;font-size:14px}
+    button{background:var(--accent);color:#fff;padding:10px 14px;border-radius:10px;border:0;cursor:pointer}
+    button.secondary{background:transparent;color:var(--accent);border:1px solid rgba(107,70,193,0.14)}
+
+    .hint{font-size:13px;color:var(--muted);padding:10px 20px}
+
+    /* Responsive */
+    @media (max-width:880px){
+      .container{grid-template-columns:1fr}
+      .sidebar{order:2}
+      .chat-area{order:1}
+      .chat-area{height:72vh}
+    }
+  </style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="SAP FAQ chat assistant">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">SAP</div>
+        <div>
+          <h1>SAP FAQ Assistant</h1>
+          <p class="lead">Quick answers for common SAP questions.</p>
+        </div>
+      </div>
+
+      <div>
+        <strong>Popular questions</strong>
+        <div class="faq-list" id="faqList"></div>
+      </div>
+
+      <div style="margin-top:14px">
+        <small style="color:var(--muted)">Tip: click a question to insert it into the chat input.</small>
+      </div>
+    </aside>
+
+    <main class="chat-area">
+      <div class="chat-header">
+        <div>
+          <h2>Chat</h2>
+          <div class="status">Simple rule-based FAQ bot — no server required</div>
+        </div>
+        <div>
+          <button class="secondary" id="showAllFaq">Show all FAQs</button>
+        </div>
+      </div>
+
+      <div class="messages" id="messages" aria-live="polite"></div>
+
+      <div class="hint">Try: "What is SAP ERP?", "How to create a purchase order?", "What is a client?"</div>
+
+      <div class="composer">
+        <input type="text" id="userInput" placeholder="Ask an SAP question — e.g. 'What is SAP S/4HANA?'" aria-label="Ask an SAP question">
+        <button id="sendBtn">Send</button>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // === Simple FAQ dataset ===
+    const FAQS = [
+      {q: 'What is SAP?', a: 'SAP (Systems, Applications & Products) is an enterprise software company. Its software portfolio helps organizations run business processes such as finance, HR, supply chain and manufacturing.'},
+      {q: 'What is SAP ERP?', a: 'SAP ERP is an integrated enterprise resource planning suite that helps organizations manage business processes across functions like finance, logistics, HR, and procurement.'},
+      {q: 'What is SAP S/4HANA?', a: 'SAP S/4HANA is the next-generation ERP suite built on the in-memory HANA database. It simplifies data model, provides real-time analytics, and a modern user experience.'},
+      {q: 'How to create a purchase order in SAP?', a: 'In SAP GUI follow Logistics > Materials Management > Purchasing > Purchase Order > Create (ME21N). Fill vendor, material, quantity and save. Transaction codes and steps vary by module and version.'},
+      {q: 'What is a client in SAP?', a: 'A client is the highest organizational unit in an SAP system. It represents a self-contained unit with separate master records and its own set of tables.'},
+      {q: 'What are transaction codes (T-codes)?', a: 'Transaction codes are shortcuts to access SAP functions—e.g., ME21N for creating purchase orders, VA01 for sales orders, SE11 for data dictionary.'},
+      {q: 'How to reset a user password?', a: 'An admin can reset passwords in SU01 by searching the user and choosing change password. Policies vary; follow your company security guidelines.'},
+      {q: 'What is IDoc?', a: 'IDoc (Intermediate Document) is SAP’s standard data structure for electronic data interchange between systems.'},
+      {q: 'What is BAPI?', a: 'BAPI (Business Application Programming Interface) is an API to enable external applications to interact with SAP business objects.'}
+    ];
+
+    // Render top FAQs into sidebar
+    const faqListEl = document.getElementById('faqList');
+    FAQS.slice(0,6).forEach((f, i) => {
+      const item = document.createElement('div');
+      item.className = 'faq-item';
+      item.innerHTML = `<strong>${f.q}</strong><small>${f.a.slice(0,90)}${f.a.length>90? '...':''}</small>`;
+      item.addEventListener('click', ()=>{
+        const input = document.getElementById('userInput');
+        input.value = f.q;
+        input.focus();
+      });
+      faqListEl.appendChild(item);
+    });
+
+    const messagesEl = document.getElementById('messages');
+    const inputEl = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const showAllFaq = document.getElementById('showAllFaq');
+
+    // Utility: create message bubble
+    function appendMessage(text, who='bot'){
+      const el = document.createElement('div');
+      el.className = 'msg ' + (who==='user'? 'user':'bot');
+      el.textContent = text;
+      messagesEl.appendChild(el);
+      messagesEl.scrollTop = messagesEl.scrollHeight - messagesEl.clientHeight + 100;
+    }
+
+    // Very simple matching: highest overlap of keyword tokens
+    function findBestAnswer(query){
+      query = (query||'').toLowerCase().replace(/[.?]/g,'');
+      if(!query.trim()) return null;
+      const tokens = query.split(/\s+/).filter(Boolean);
+      let best = {score:0, idx:-1};
+      FAQS.forEach((f, idx)=>{
+        const hay = (f.q + ' ' + f.a).toLowerCase();
+        let score = 0;
+        tokens.forEach(t=>{ if(t.length>2 && hay.includes(t)) score += 1; });
+        // small boost for exact question match
+        if(f.q.toLowerCase() === query.trim()) score += 2;
+        if(score>best.score){ best = {score, idx}; }
+      });
+      if(best.idx===-1 || best.score===0) return null;
+      return FAQS[best.idx].a;
+    }
+
+    // Handle send
+    function handleSend(){
+      const q = inputEl.value.trim();
+      if(!q) return;
+      appendMessage(q, 'user');
+      inputEl.value = '';
+
+      // show typing indicator
+      const typing = document.createElement('div');
+      typing.className = 'msg bot';
+      typing.textContent = '...';
+      messagesEl.appendChild(typing);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+
+      setTimeout(()=>{
+        typing.remove();
+        const answer = findBestAnswer(q);
+        if(answer){
+          appendMessage(answer, 'bot');
+        } else {
+          appendMessage("I'm not sure about that. Here are some related FAQs you can try:", 'bot');
+          // show 3 related suggestions (by token overlap)
+          const suggestions = getSuggestions(q,3);
+          if(suggestions.length){
+            const chipRow = document.createElement('div');
+            chipRow.className = 'chips';
+            suggestions.forEach(s=>{
+              const c = document.createElement('div');
+              c.className = 'chip';
+              c.textContent = s.q;
+              c.onclick = ()=>{ inputEl.value = s.q; inputEl.focus(); };
+              chipRow.appendChild(c);
+            });
+            messagesEl.appendChild(chipRow);
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+          } else {
+            appendMessage('If you want, provide more details or consult your SAP admin.', 'bot');
+          }
+        }
+      }, 600);
+    }
+
+    sendBtn.addEventListener('click', handleSend);
+    inputEl.addEventListener('keydown', (e)=>{ if(e.key === 'Enter') handleSend(); });
+
+    // get suggestions based on overlap
+    function getSuggestions(query, n=3){
+      const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const scored = FAQS.map(f=>{
+        const hay = (f.q + ' ' + f.a).toLowerCase();
+        let score = 0; tokens.forEach(t=>{ if(t.length>2 && hay.includes(t)) score+=1; });
+        return {...f, score};
+      });
+      return scored.sort((a,b)=>b.score-a.score).filter(s=>s.score>0).slice(0,n);
+    }
+
+    // Show all FAQs in chat when button clicked
+    showAllFaq.addEventListener('click', ()=>{
+      appendMessage('Here are the main FAQs:', 'bot');
+      const listDiv = document.createElement('div');
+      listDiv.style.marginTop = '8px';
+      FAQS.forEach(f=>{
+        const d = document.createElement('div');
+        d.style.padding = '8px 10px'; d.style.border = '1px solid #f1eefb'; d.style.borderRadius='8px'; d.style.marginBottom='8px';
+        d.innerHTML = `<strong>${f.q}</strong><div style='margin-top:6px;color:var(--muted);font-size:13px'>${f.a}</div>`;
+        listDiv.appendChild(d);
+      });
+      messagesEl.appendChild(listDiv);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    });
+
+    // Seed welcome message
+    appendMessage('Hello! I can answer common SAP questions. Try asking about ERP, S/4HANA, creating a PO, transaction codes, or clients.');
+  </script>
+</body>
+</html>
